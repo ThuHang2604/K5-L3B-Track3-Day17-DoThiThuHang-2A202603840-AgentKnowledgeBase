@@ -36,7 +36,7 @@ def _systems() -> dict:
 
 
 def load_questions() -> list[dict]:
-    return json.loads((config.DATA / "questions.json").read_text())
+    return json.loads((config.DATA / "questions.json").read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------- metrics

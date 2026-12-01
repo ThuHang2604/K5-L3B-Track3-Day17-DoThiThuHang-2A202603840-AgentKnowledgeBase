@@ -117,7 +117,7 @@ def _load_cache() -> dict[str, dict]:
     if _cache is None:
         _cache = {}
         if _CACHE_FILE.exists():
-            for line in _CACHE_FILE.read_text().splitlines():
+            for line in _CACHE_FILE.read_text(encoding="utf-8").splitlines():
                 try:
                     row = json.loads(line)
                     _cache[row["key"]] = row
