@@ -254,14 +254,19 @@ def chat(prompt: str, system: str = "You are a helpful assistant.", tier: str = 
 
     fn = _PROVIDERS[provider]
     t0 = time.time()
-    for attempt in range(4):
+    attempt = 0
+    while True:
         try:
             text, tin, tout = fn(model, system, prompt, max_tokens)
             break
         except Exception as exc:  # retry transient errors with backoff
-            if attempt == 3 or provider == "stub":
+            # Gemini free tier limits requests per minute: a 429 needs about a minute to clear,
+            # so it gets a longer wait and more tries than other errors.
+            is_rate = "RateLimit" in type(exc).__name__ or "429" in str(exc)
+            attempt += 1
+            if attempt >= (6 if is_rate else 4) or provider == "stub":
                 raise
-            wait = 2 ** attempt * 3
+            wait = 65 if is_rate else 2 ** (attempt - 1) * 3
             print(f"  [llm] {type(exc).__name__}: {str(exc)[:120]} -> retry in {wait}s")
             time.sleep(wait)
     sec = time.time() - t0
