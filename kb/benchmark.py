@@ -43,8 +43,10 @@ def load_questions() -> list[dict]:
 def page_recall(pages: list[str], gold: list[str]) -> float | None:
     """Fraction of gold pages that appear in `pages`. None when there are no gold pages
     (unanswerable questions), so they do not distort the average."""
-    # Part 7 — TODO: recall over gold pages, None for empty gold
-    raise NotImplementedError("TODO(Part 7): recall over gold pages, None for empty gold")
+    if not gold:
+        return None
+    got = set(pages or [])
+    return sum(g in got for g in gold) / len(gold)
 
 
 JUDGE_SYSTEM = """You grade answers about a software SDK against a reference answer.
@@ -64,8 +66,27 @@ def judge(q: dict, answer: str) -> dict:
     """LLM-as-judge on the strong tier. Returns {"score": float in {0, 0.5, 1}, "reason": str}.
     Shortcut without an LLM call: for an unanswerable question, an answer containing ABSTAIN
     scores 1. Clamp anything unexpected to the nearest allowed value."""
-    # Part 7 — TODO: abstention shortcut, prompt, parse, clamp
-    raise NotImplementedError("TODO(Part 7): abstention shortcut, prompt, parse, clamp")
+    if q.get("type") == "unanswerable" and ABSTAIN in (answer or "").lower():
+        return {"score": 1.0, "reason": "abstained on an unanswerable question (no LLM call)"}
+    if not (answer or "").strip():
+        return {"score": 0.0, "reason": "empty answer"}
+    ref = q.get("expected", "")
+    if isinstance(ref, list):
+        ref = "\n".join(f"- {x}" for x in ref)
+    prompt = (f"Question: {q.get('question', '')}\n\n"
+              f"Reference answer (key facts):\n{ref}\n\n"
+              f"Answer to grade:\n{answer}\n\nReply with the JSON object only.")
+    data = llm.parse_json(llm.chat(prompt, system=JUDGE_SYSTEM, tier="strong", max_tokens=300), default={})
+    if not isinstance(data, dict):
+        data = {}
+    try:
+        s = float(data.get("score"))
+        if s != s:                                    # NaN
+            s = 0.0
+    except (TypeError, ValueError):
+        s = 0.0
+    s = min((0.0, 0.5, 1.0), key=lambda a: abs(a - s))
+    return {"score": s, "reason": str(data.get("reason") or ("unparseable judge reply" if not data else ""))}
 
 
 # --------------------------------------------------------------------------- run
